@@ -102,7 +102,7 @@ for kBT, relacion in zip(temperaturas, relaciones_T_Tc):
         figsize=(15, 9)
     )
 
-    relacion_texto = f"{relacion:.1f}".replace(".", ",")
+    relacion_texto = f"{relacion:.2f}".replace(".", ",")
 
     fig.suptitle(
         f"Comparación Glauber y N-Fold Way "
