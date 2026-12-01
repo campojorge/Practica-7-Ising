@@ -21,8 +21,15 @@ int main(){
     p.L=8;
     p.J=1.0;
     p.H=-0.3;
-    p.kBT=1.8;
-    n_sim=50000;
+
+    //1.361511
+    //1.474970
+    //1.588430
+    //1.701889
+    //1.815348
+
+    p.kBT=1.474970;
+    n_sim=10000;
 
     int red[p.L*p.L];
 
@@ -64,7 +71,7 @@ int main(){
 
 */
 
-/*
+
 int main(){
     FILE *f;
 
@@ -79,8 +86,15 @@ int main(){
     p.L=8;
     p.J=1.0;
     p.H=-0.3;
-    p.kBT=1.8;
-    n_sim=50000;
+
+    //1.361511
+    //1.474970
+    //1.588430
+    //1.701889
+    //1.815348
+
+    p.kBT=1.474970;
+    n_sim=10000;
 
 
     int red[p.L*p.L];
@@ -127,7 +141,9 @@ int main(){
 
     return 0;
 }
-*/
+
+
+/*
 int main()
 {
 
@@ -188,7 +204,7 @@ int main()
     }
 
     // TENEMOS QUE HACER 50000 SIMULACIONES PARA CADA TEMPERATURA, Y GUARDAR EL PROMEDIO DE <M(t)>, <E(t)> Y <H(t)> EN UN FICHERO. 
-   /* for(n_sim = 0;n_sim<50000;n_sim++)
+    for(n_sim = 0;n_sim<50000;n_sim++)
     {
         //4. HACEMOS UN BUCLE PARA REALIZAR EL ESCAPE DEL SISTEMA HASTA QUE SE ALCANCE EL TIEMPO FINAL.
         t=0;
@@ -225,5 +241,7 @@ int main()
         ErrE = sqrt(SE2[i]/50000);
         ErrCv = sqrt((SE2[i]/50000 - Cv*Cv)/50000);
         fprintf(file,"%d %lf %lf %lf %lf %lf %lf %lf %lf\n",(double)i,SM[i],SM2[i],SE[i],SE2[i],Cv,ErrM,ErrE,ErrCv);
-    }*/
+    }
  }
+
+ */
