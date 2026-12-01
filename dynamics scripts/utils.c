@@ -46,7 +46,7 @@ double energy(Parametros p, int red[])
     for(i=0;i<p.L*p.L;i++)
     {
         vecinos(i,p,v);
-        E-= p.J * (red[i] * (red[v[0]] + red[v[1]] + red[v[2]] + red[v[3]]));
+        E-= 0.5*p.J * (red[i] * (red[v[0]] + red[v[1]] + red[v[2]] + red[v[3]]));
     }
 
     // INTERACCION ESPIN - CAMPO EXTERNO
