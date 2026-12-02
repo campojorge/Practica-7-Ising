@@ -2,6 +2,8 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 # ============================================================
 # RUTAS
@@ -35,6 +37,16 @@ relaciones_T_Tc = [
 ]
 
 # ============================================================
+# COLORES
+# ============================================================
+
+color_glauber = "tab:blue"
+color_nfold = "tab:orange"
+
+color_error_glauber = "lightblue"
+color_error_nfold = "moccasin"
+
+# ============================================================
 # FUNCIÓN PARA LEER LOS DATOS
 # ============================================================
 
@@ -65,7 +77,6 @@ def leer_datos(archivo):
 
     return df
 
-
 # ============================================================
 # REPRESENTACIÓN GRÁFICA
 # ============================================================
@@ -94,15 +105,15 @@ for kBT, relacion in zip(temperaturas, relaciones_T_Tc):
     datos_nf = leer_datos(archivo_nfold)
 
     # --------------------------------------------------------
-    # FIGURA
+    # FIGURA: 1 FILA Y 3 COLUMNAS
     # --------------------------------------------------------
 
     fig, axes = plt.subplots(
-        2, 3,
-        figsize=(15, 9)
+        1, 3,
+        figsize=(17, 5)
     )
 
-    relacion_texto = f"{relacion:.2f}".replace(".", ",")
+    relacion_texto = f"{relacion:.1f}".replace(".", ",")
 
     fig.suptitle(
         f"Comparación Glauber y N-Fold Way "
@@ -121,95 +132,128 @@ for kBT, relacion in zip(temperaturas, relaciones_T_Tc):
     ]
 
     algoritmos = [
-        ("Glauber", datos_g),
-        ("N-Fold Way", datos_nf)
+        (
+            "Glauber",
+            datos_g,
+            color_glauber,
+            color_error_glauber
+        ),
+        (
+            "N-Fold Way",
+            datos_nf,
+            color_nfold,
+            color_error_nfold
+        )
     ]
 
     # --------------------------------------------------------
     # REPRESENTACIÓN DE LAS CURVAS
     # --------------------------------------------------------
 
-    for fila, (nombre_algoritmo, datos) in enumerate(algoritmos):
+    for columna, (nombre_variable, indice_media, indice_error) in enumerate(variables):
 
-        t = datos.iloc[:, 0]
+        ax = axes[columna]
 
-        for columna, (nombre_variable, indice_media, indice_error) in enumerate(variables):
+        # Dibujamos primero las bandas de error
+        for nombre_algoritmo, datos, color, color_error in algoritmos:
 
-            ax = axes[fila, columna]
-
+            t = datos.iloc[:, 0]
             media = datos.iloc[:, indice_media]
             error = datos.iloc[:, indice_error]
 
-            # ------------------------------------------------
-            # CURVA DE LA MEDIA
-            # ------------------------------------------------
-
-            linea, = ax.plot(
-                t,
-                media,
-                linewidth=1.5,
-                label="Media",
-                zorder=3
-            )
-
-            # ------------------------------------------------
-            # BANDA DE ERROR CONTINUA
-            # ------------------------------------------------
-
-            banda = ax.fill_between(
+            ax.fill_between(
                 t,
                 media - error,
                 media + error,
-                facecolor="lightblue",
+                facecolor=color_error,
                 alpha=0.8,
                 edgecolor="none",
-                label=r"Error estadístico ($\pm 1\sigma$)",
-                zorder=2
+                zorder=1
             )
 
-            # ------------------------------------------------
-            # TÍTULOS Y EJES
-            # ------------------------------------------------
+        # Dibujamos después las curvas de las medias
+        for nombre_algoritmo, datos, color, color_error in algoritmos:
 
-            ax.set_title(nombre_variable)
-            ax.set_xlabel("Tiempo (MCSS)")
-            ax.grid(True, alpha=0.3)
+            t = datos.iloc[:, 0]
+            media = datos.iloc[:, indice_media]
 
-            if columna == 0:
-                ax.set_ylabel(nombre_algoritmo)
-
-            # ------------------------------------------------
-            # LEYENDA
-            # ------------------------------------------------
-
-            ax.legend(
-                handles=[linea, banda],
-                loc="best"
+            ax.plot(
+                t,
+                media,
+                color=color,
+                linewidth=1.5,
+                label=nombre_algoritmo,
+                zorder=3
             )
 
-            # ------------------------------------------------
-            # INFORMACIÓN DE LOS ERRORES
-            # ------------------------------------------------
+        # ----------------------------------------------------
+        # TÍTULOS Y EJES
+        # ----------------------------------------------------
 
-            error_maximo = error.max()
-            error_medio = error.mean()
-            rango_variable = media.max() - media.min()
+        ax.set_title(nombre_variable)
+        ax.set_xlabel("Tiempo (MCSS)")
+        ax.grid(True, alpha=0.3)
+
+        if columna == 0:
+            ax.set_ylabel("Magnitud")
+
+        # ----------------------------------------------------
+        # INFORMACIÓN DE LOS ERRORES
+        # ----------------------------------------------------
+
+        for nombre_algoritmo, datos, color, color_error in algoritmos:
+
+            error = datos.iloc[:, indice_error]
 
             print(
                 f"T={relacion:.2f} Tc | "
                 f"{nombre_algoritmo} | "
-                f"{nombre_variable}"
+                f"{nombre_variable} | "
+                f"Error máximo = {error.max():.6e}"
             )
 
-            print(f"    Error máximo: {error_maximo:.6e}")
-            print(f"    Error medio:  {error_medio:.6e}")
-            print(f"    Rango:        {rango_variable:.6e}")
+    # --------------------------------------------------------
+    # LEYENDA GENERAL
+    # --------------------------------------------------------
+
+    elementos_leyenda = [
+        Line2D(
+            [0], [0],
+            color=color_glauber,
+            linewidth=1.8,
+            label="Glauber"
+        ),
+        Patch(
+            facecolor=color_error_glauber,
+            alpha=0.8,
+            label=r"Error Glauber ($\pm 1\sigma$)"
+        ),
+        Line2D(
+            [0], [0],
+            color=color_nfold,
+            linewidth=1.8,
+            label="N-Fold Way"
+        ),
+        Patch(
+            facecolor=color_error_nfold,
+            alpha=0.8,
+            label=r"Error N-Fold Way ($\pm 1\sigma$)"
+        )
+    ]
+
+    fig.legend(
+        handles=elementos_leyenda,
+        loc="lower center",
+        ncol=4,
+        bbox_to_anchor=(0.5, -0.02),
+        frameon=True
+    )
 
     # --------------------------------------------------------
     # AJUSTES FINALES
     # --------------------------------------------------------
 
-    plt.tight_layout(rect=[0, 0, 1, 0.95])
+    plt.tight_layout(rect=[0, 0.10, 1, 0.92])
 
     # --------------------------------------------------------
     # GUARDAR IMAGEN
@@ -230,6 +274,5 @@ for kBT, relacion in zip(temperaturas, relaciones_T_Tc):
     plt.close(fig)
 
     print(f"\nImagen guardada: {ruta_salida}\n")
-
 
 print("\nTodas las imágenes se han generado correctamente.")
