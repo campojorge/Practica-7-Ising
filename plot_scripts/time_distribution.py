@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import re
 import numpy as np
@@ -18,6 +17,17 @@ N = 64
 J = 1.0
 H = -0.3
 
+# Solo estas temperaturas llevarán la curva exponencial.
+TEMPERATURAS_TEORIA = np.array([
+    1.361511,
+    1.474970,
+    1.588430,
+    1.701889,
+    1.815348,
+])
+
+TOLERANCIA_T = 5e-6
+
 # None: espacios o tabulaciones. Usa "," si separas con comas.
 DELIMITADOR = None
 
@@ -33,21 +43,15 @@ NUM_BINS = 60
 
 def buscar_temperaturas():
 
-    patron = (
-        f"N={N}_J={J:.6f}_H={H:.6f}_kBT=*.csv"
-    )
+    patron = f"N={N}_J={J:.6f}_H={H:.6f}_kBT=*.csv"
 
     temperaturas = []
 
     for archivo in CARPETA_DATOS.glob(patron):
 
-        # Excluimos los archivos N-fold Way
-        if archivo.name.startswith("N-FW_"):
-            continue
-
         coincidencia = re.search(
             r"kBT=([-+]?\d+(?:\.\d+)?)\.csv$",
-            archivo.name
+            archivo.name,
         )
 
         if coincidencia:
@@ -112,11 +116,53 @@ def plot_distribucion(kBT):
     tiempos_glauber = leer_tiempos(ARCHIVO_GLAUBER)
     tiempos_nfold = leer_tiempos(ARCHIVO_NFOLD)
 
+    tiempos_conjuntos = np.concatenate([
+        tiempos_glauber,
+        tiempos_nfold,
+    ])
+
     # Mismos intervalos para ambos histogramas.
     bins = np.histogram_bin_edges(
-        np.concatenate([tiempos_glauber, tiempos_nfold]),
+        tiempos_conjuntos,
         bins=NUM_BINS,
     )
+
+    # --------------------------------------------------------
+    # EXPONENCIAL SOLO PARA LAS TEMPERATURAS SELECCIONADAS
+    # --------------------------------------------------------
+
+    mostrar_teoria = bool(np.any(
+        np.isclose(
+            kBT,
+            TEMPERATURAS_TEORIA,
+            rtol=0,
+            atol=TOLERANCIA_T,
+        )
+    ))
+
+    if mostrar_teoria:
+
+        # Parámetro común ajustado a los datos de ambos métodos.
+        theta = np.mean(tiempos_conjuntos)
+
+        if theta > 0:
+
+            tau_teoria = np.linspace(
+                0,
+                np.max(tiempos_conjuntos),
+                1500,
+            )
+
+            # Densidad exponencial: f(tau) = exp(-tau/theta)/theta.
+            densidad_teoria = np.exp(-tau_teoria / theta) / theta
+
+        else:
+            mostrar_teoria = False
+            print("No se añade la exponencial: el tiempo medio es cero.")
+
+    # --------------------------------------------------------
+    # HISTOGRAMAS
+    # --------------------------------------------------------
 
     fig, ejes = plt.subplots(
         1, 2,
@@ -132,6 +178,9 @@ def plot_distribucion(kBT):
     ]
 
     print(f"\n========== kBT = {kBT:.6f} ==========")
+
+    if mostrar_teoria:
+        print(f"Theta del ajuste conjunto = {theta:.6g} MCSS")
 
     for ax, (nombre, tiempos, color) in zip(ejes, conjuntos):
 
@@ -153,6 +202,23 @@ def plot_distribucion(kBT):
             linewidth=0.7,
             alpha=0.85,
         )
+
+        if mostrar_teoria:
+
+            ax.plot(
+                tau_teoria,
+                densidad_teoria,
+                color="black",
+                linestyle="--",
+                linewidth=2.2,
+                label=(
+                    r"Exponencial ajustada: $e^{-\tau/\theta}/\theta$"
+                    + "\n"
+                    + rf"$\theta={theta:.2f}$ MCSS"
+                ),
+            )
+
+            ax.legend(loc="lower right", fontsize=9)
 
         # Recuadro con media y varianza.
         texto = f"Media = {media:.2f} MCSS\n"
@@ -192,6 +258,9 @@ def plot_distribucion(kBT):
         ax.grid(axis="y", alpha=0.25)
         ax.set_axisbelow(True)
         ax.set_ylim(bottom=0)
+
+        if mostrar_teoria:
+            ax.set_xlim(left=0)
 
         if varianza is not None:
 
