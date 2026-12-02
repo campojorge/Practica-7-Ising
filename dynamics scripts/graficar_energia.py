@@ -75,6 +75,7 @@ ax.set_title("Relajación de la energía media: Glauber vs n-fold way\n($L=8$, $
 ax.set_xlabel("Tiempo (MCSS)")
 ax.set_ylabel("Energía media $\\langle U \\rangle$")
 ax.grid(True, linestyle="--", alpha=0.4)
+ax.set_xscale('log')
 ax.legend()
 
 plt.tight_layout()

@@ -39,7 +39,7 @@ double delta_energia(Parametros p, int red[], int sitio){
 double energy(Parametros p, int red[])
 {
     int M;
-    int E = 0;
+    double E = 0;
     int i;
     int v[4];
     // INTERACCION ESPIN - ESPIN 

@@ -156,6 +156,7 @@ int main(){
 // NUEVO MAIN PARA EL TEST 2 (CURVAS <M(t)>,<E(t)> Y <H(t)>)
 /*
 
+
 //NFOLD
 
 int main(){
