@@ -154,8 +154,8 @@ int main(){
 */
 
 // NUEVO MAIN PARA EL TEST 2 (CURVAS <M(t)>,<E(t)> Y <H(t)>)
-/*
 
+/*
 
 //NFOLD
 
@@ -172,7 +172,7 @@ int main(){
     p.L=8;
     p.J=0.0;
     p.H=0.3;
-    p.kBT=0.1;
+    p.kBT=2.1;
     n_sim=10000;
     intervalo=0.1;
     t_fin=10.0;
@@ -272,7 +272,7 @@ int main(){
     p.L=8;
     p.J=0;
     p.H=0.3;
-    p.kBT=0.1;
+    p.kBT=2.1;
     n_sim=10000;
     intervalo=0.1;
     t_fin=10.0;
@@ -318,8 +318,8 @@ int main(){
     fclose(g);
     return 0;
 }
-
 */
+
             
     
         

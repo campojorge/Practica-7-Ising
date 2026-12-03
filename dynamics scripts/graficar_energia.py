@@ -3,8 +3,8 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 # 1. Rutas de los archivos generados por C (ajusta los nombres si es necesario)
-ruta_nfold = "../data_results/energia_N-FW_N=64_J=0.000000_H=0.300000_kBT=0.100000.csv"
-ruta_glauber = "../data_results/energia_N=64_J=0.000000_H=0.300000_kBT=0.100000.csv"
+ruta_nfold = "../data_results/energia_N-FW_N=64_J=0.000000_H=0.300000_kBT=2.500000.csv"
+ruta_glauber = "../data_results/energia_N=64_J=0.000000_H=0.300000_kBT=2.500000.csv"
 
 # 2. Función para cargar y promediar un archivo CSV sobre todas las simulaciones
 def procesar_csv(ruta: str) -> pd.DataFrame:
@@ -34,7 +34,7 @@ datos_glauber = procesar_csv(ruta_glauber)
 
 # 3. Curva teórica exacta para J = 0, H > 0, configuración inicial tablero de ajedrez (U(0) = 0)
 H = 0.3
-kBT = 0.1
+kBT = 2.5
 t_teorico = np.linspace(0, 10.0, 300)
 # Energía media por espín: U(t)/N = -H * tanh(H/kBT) * (1 - exp(-t))
 # Nota: Si tu función energy() en C devuelve la energía TOTAL de los N=64 espines, multiplica por 64:
@@ -71,7 +71,7 @@ ax.errorbar(
     label="n-fold way (BKL)"
 )
 
-ax.set_title("Relajación de la energía media: Glauber vs n-fold way\n($L=8$, $J=0$, $H=0.3$, $k_B T=0.1$, $10\\,000$ simulaciones)")
+ax.set_title("Relajación de la energía media: Glauber vs n-fold way\n($L=8$, $J=0$, $H=0.3$, $k_B T=2.5$, $10\\,000$ simulaciones)")
 ax.set_xlabel("Tiempo (MCSS)")
 ax.set_ylabel("Energía media $\\langle U \\rangle$")
 ax.grid(True, linestyle="--", alpha=0.4)
