@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -7,10 +9,14 @@ N = 64
 L = 8
 J = 0.0
 H = 0.3
-temperaturas = [1.361511, 1.815348]  # <-- Cambia aquí las dos temperaturas que hayas simulado
+temperaturas = [1.361511, 1.815348]  # Cambia aquí las dos temperaturas
 
 # Colores distintos para cada temperatura
 colores = ["tab:blue", "tab:red"]
+
+# Carpeta donde se guardará la imagen
+carpeta_salida = Path("../plot_results")
+carpeta_salida.mkdir(parents=True, exist_ok=True)
 
 # 2. Función para cargar y promediar un archivo CSV sobre todas las simulaciones
 def procesar_csv(ruta: str) -> pd.DataFrame:
@@ -36,17 +42,16 @@ for kBT, color in zip(temperaturas, colores):
     # Rutas automáticas según el formato de salida de tus códigos en C
     # (Revisa si tus archivos llevan tilde en "energía" o "int" en n-fold)
     ruta_glauber = f"../data_results/energia_N={N}_J={J:.6f}_H={H:.6f}_kBT={kBT:.6f}.csv"
-    ruta_nfold   = f"../data_results/energia_N-FW_N={N}_J={J:.6f}_H={H:.6f}_kBT={kBT:.6f}.csv"
+    ruta_nfold = f"../data_results/energia_N-FW_N={N}_J={J:.6f}_H={H:.6f}_kBT={kBT:.6f}.csv"
 
     datos_glauber = procesar_csv(ruta_glauber)
-    datos_nfold   = procesar_csv(ruta_nfold)
+    datos_nfold = procesar_csv(ruta_nfold)
 
     # Curva teórica exacta para esta temperatura
     es_energia_total = abs(datos_nfold["U_media"].iloc[-1]) > 1.0
     factor = N if es_energia_total else 1.0
     U_teorica = -factor * H * np.tanh(H / kBT) * (1.0 - np.exp(-t_teorico))
 
-    # --- Dibujamos las 3 curvas de esta temperatura ---
     # 1) Solución analítica exacta
     ax.plot(
         t_teorico, U_teorica,
@@ -80,9 +85,18 @@ ax.set_title(
 ax.set_xlabel("Tiempo (MCSS)")
 ax.set_ylabel("Energía media $\\langle U \\rangle$")
 ax.grid(True, linestyle="--", alpha=0.4)
-
-# Organizamos la leyenda en 2 columnas (una por temperatura) para mayor claridad
 ax.legend(ncol=2, fontsize=9, frameon=True)
 
 plt.tight_layout()
-plt.show()
+
+# 5. Guardar la imagen en plot_results
+temperaturas_nombre = "_".join(f"{T:.6f}" for T in temperaturas)
+nombre_imagen = (
+    f"energia_Glauber_vs_nfold_N={N}_J={J:.6f}_H={H:.6f}"
+    f"_kBT={temperaturas_nombre}.png"
+)
+ruta_imagen = carpeta_salida / nombre_imagen
+
+fig.savefig(ruta_imagen, dpi=300, bbox_inches="tight")
+print(f"Imagen guardada en: {ruta_imagen.resolve()}")
+
