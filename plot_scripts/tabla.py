@@ -17,19 +17,16 @@ J = 1.0
 H = -0.3
 
 TEMPERATURAS = [
-    1.361511,
-    1.474970,
-    1.588430,
-    1.701889,
-    1.815348,
+    10,
+    20,
+    30,
+    40,
+    50,
 ]
 
 TOLERANCIA_T = 5e-6
 
-# None: espacios o tabuladores. Usa "," si separas con comas.
 DELIMITADOR = None
-
-# Pon 1 si hay una cabecera que no comienza por #.
 SALTAR_FILAS = 0
 
 NUM_PERMUTACIONES = 9999
@@ -43,10 +40,11 @@ MOSTRAR_GRAFICA = False
 # ============================================================
 
 def obtener_temperatura(archivo):
+
     return float(archivo.stem.rsplit("_kBT=", 1)[1])
 
 
-def buscar_archivo_glauber(temperatura):
+def buscar_archivo_mc(temperatura):
 
     patron = f"N={N}_J={J:.6f}_H={H:.6f}_kBT=*.csv"
 
@@ -56,6 +54,7 @@ def buscar_archivo_glauber(temperatura):
 
         try:
             kBT = obtener_temperatura(archivo)
+
         except (ValueError, IndexError):
             continue
 
@@ -68,11 +67,14 @@ def buscar_archivo_glauber(temperatura):
             coincidencias.append(archivo)
 
     if not coincidencias:
+
         raise FileNotFoundError(
-            f"No se encontró Glauber para kBT={temperatura:.6f}."
+            "No se encontró Monte Carlo Convencional "
+            f"para kBT={temperatura:.6f}."
         )
 
     if len(coincidencias) > 1:
+
         raise ValueError(
             f"Hay varios archivos para kBT={temperatura:.6f}."
         )
@@ -95,11 +97,13 @@ def leer_tiempos(archivo):
     )
 
     if datos.size == 0 or datos.shape[1] != 4:
+
         raise ValueError(
             f"{archivo.name}: se esperan cuatro columnas."
         )
 
     if len(datos) < 2:
+
         raise ValueError(
             f"{archivo.name}: se necesitan al menos dos simulaciones."
         )
@@ -107,11 +111,13 @@ def leer_tiempos(archivo):
     identificadores = datos[:, 0]
 
     if not np.all(np.isfinite(identificadores)):
+
         raise ValueError(
             f"{archivo.name}: identificadores no válidos."
         )
 
     if len(np.unique(identificadores)) != len(datos):
+
         raise ValueError(
             f"{archivo.name}: hay simulaciones repetidas."
         )
@@ -120,6 +126,7 @@ def leer_tiempos(archivo):
     tiempos = datos[:, 3]
 
     if not np.all(np.isfinite(tiempos)) or np.any(tiempos < 0):
+
         raise ValueError(
             f"{archivo.name}: hay tiempos MCSS no válidos."
         )
@@ -128,32 +135,41 @@ def leer_tiempos(archivo):
 
 
 # ============================================================
-# ESTADÍSTICO D Y VALOR p POR PERMUTACIONES
+# ESTADÍSTICO D Y P-VALOR POR PERMUTACIONES
 # ============================================================
 
-def calcular_D_p(tiempos_g, tiempos_nf, rng):
+def calcular_D_p(tiempos_mc, tiempos_nf, rng):
     """
-    Compara las distribuciones de Glauber y n-fold Way.
+    Compara las distribuciones de Monte Carlo Convencional
+    y n-fold Way.
 
-    Hipótesis nula: ambos métodos producen la misma distribución.
+    Hipótesis nula:
+    ambos métodos producen la misma distribución.
+
     Requiere realizaciones independientes.
-
-    Los tiempos repetidos se tienen en cuenta correctamente.
     """
 
-    n_g = len(tiempos_g)
+    n_mc = len(tiempos_mc)
     n_nf = len(tiempos_nf)
-    n_total = n_g + n_nf
+    n_total = n_mc + n_nf
 
-    tiempos = np.concatenate((tiempos_g, tiempos_nf))
+    tiempos = np.concatenate((
+        tiempos_mc,
+        tiempos_nf,
+    ))
 
-    # Etiqueta 1: Glauber; etiqueta 0: n-fold.
+    # Etiqueta 1: Monte Carlo Convencional.
+    # Etiqueta 0: n-fold Way.
+
     etiquetas = np.concatenate((
-        np.ones(n_g, dtype=np.int64),
+        np.ones(n_mc, dtype=np.int64),
         np.zeros(n_nf, dtype=np.int64),
     ))
 
-    orden = np.argsort(tiempos, kind="stable")
+    orden = np.argsort(
+        tiempos,
+        kind="stable",
+    )
 
     tiempos_ordenados = tiempos[orden]
     etiquetas_ordenadas = etiquetas[orden]
@@ -170,34 +186,47 @@ def calcular_D_p(tiempos_g, tiempos_nf, rng):
 
     def numerador_D(etiquetas_actuales):
 
-        acumulado_g = np.cumsum(
+        acumulado_mc = np.cumsum(
             etiquetas_actuales,
             dtype=np.int64,
         )[finales]
 
-        # F_G = acumulado_g / n_g
-        # F_NF = (total_acumulado - acumulado_g) / n_nf
-        #
-        # Comparamos los numeradores enteros para evitar
-        # errores de redondeo entre permutaciones.
+        # Diferencia entre las funciones acumuladas,
+        # utilizando numeradores enteros.
+
         diferencia = (
-            n_total * acumulado_g
-            - n_g * total_acumulado
+            n_total * acumulado_mc
+            - n_mc * total_acumulado
         )
 
-        return int(np.max(np.abs(diferencia)))
+        return int(
+            np.max(np.abs(diferencia))
+        )
 
-    observado = numerador_D(etiquetas_ordenadas)
+    # --------------------------------------------------------
+    # ESTADÍSTICO OBSERVADO
+    # --------------------------------------------------------
 
-    D = observado / (n_g * n_nf)
+    observado = numerador_D(
+        etiquetas_ordenadas
+    )
+
+    D = observado / (n_mc * n_nf)
+
+    # --------------------------------------------------------
+    # CONTRASTE POR PERMUTACIONES
+    # --------------------------------------------------------
 
     mayores_o_iguales = 0
 
     for _ in range(NUM_PERMUTACIONES):
 
-        mezcladas = rng.permutation(etiquetas_ordenadas)
+        mezcladas = rng.permutation(
+            etiquetas_ordenadas
+        )
 
         if numerador_D(mezcladas) >= observado:
+
             mayores_o_iguales += 1
 
     p = (
@@ -209,144 +238,310 @@ def calcular_D_p(tiempos_g, tiempos_nf, rng):
 
 
 # ============================================================
-# TABLA EN LA TERMINAL Y EN PNG
+# FORMATO DECIMAL
+# ============================================================
+
+def formato_decimal(valor, decimales):
+
+    return f"{valor:.{decimales}f}".replace(".", ",")
+
+
+# ============================================================
+# TABLA EN LA TERMINAL Y PNG
 # ============================================================
 
 def mostrar_tabla(resultados):
 
-    cabeceras = [
-        "kBT",
-        "Diferencia medias",
-        "Diferencia varianzas",
-        "D",
-        "p",
-    ]
+    # ========================================================
+    # FORMATEAR RESULTADOS
+    # ========================================================
 
     filas = []
 
     for r in resultados:
+
         filas.append([
-            f"{r['kBT']:.6f}",
-            f"{r['delta_media']:+.6g}",
-            f"{r['delta_varianza']:+.6g}",
-            f"{r['D']:.5f}",
-            f"{r['p']:.4f}",
+            f"{r['kBT']:g}".replace(".", ","),
+            formato_decimal(r["delta_media"], 6),
+            formato_decimal(r["delta_varianza"], 6),
+            formato_decimal(r["D"], 5),
+            formato_decimal(r["p"], 4),
         ])
 
-    # --------------------------------------------------------
+    # ========================================================
     # TABLA EN LA TERMINAL
-    # --------------------------------------------------------
+    # ========================================================
+
+    cabeceras_terminal = [
+        "kBT",
+        "|Delta media|",
+        "|Delta varianza|",
+        "D_KS",
+        "p",
+    ]
 
     anchos = [
-        max(len(cabeceras[j]), max(len(f[j]) for f in filas))
-        for j in range(len(cabeceras))
+        max(
+            len(cabeceras_terminal[j]),
+            max(len(f[j]) for f in filas),
+        )
+        for j in range(len(cabeceras_terminal))
     ]
 
     def formatear(fila):
+
         return " | ".join(
             valor.rjust(ancho)
             for valor, ancho in zip(fila, anchos)
         )
 
-    print("\n" + formatear(cabeceras))
-    print("-" * len(formatear(cabeceras)))
+    print("\n" + formatear(cabeceras_terminal))
+    print("-" * len(formatear(cabeceras_terminal)))
 
     for fila in filas:
         print(formatear(fila))
 
-    print("\nDiferencias: n-fold Way − Glauber.")
-    print("Medias en MCSS; varianzas muestrales en MCSS².")
+    print("\nMonte Carlo Convencional vs. n-fold Way.")
+    print("Diferencias en valor absoluto.")
+    print("Medias en MCSS y varianzas en MCSS².")
 
-    # --------------------------------------------------------
-    # TABLA COMO IMAGEN
-    # --------------------------------------------------------
+    # ========================================================
+    # ESTILO DE LA TABLA
+    # ========================================================
 
-    altura = 2.5 + 0.45 * len(filas)
-
-    fig, ax = plt.subplots(figsize=(12, altura))
-    ax.axis("off")
-
-    tabla = ax.table(
-        cellText=filas,
-        colLabels=[
-            r"$k_BT$",
-            "Diferencia de medias\n(MCSS)",
-            "Diferencia de varianzas\n(MCSS²)",
-            "D",
-            "p",
+    estilo = {
+        "font.family": "serif",
+        "font.serif": [
+            "Times New Roman",
+            "STIXGeneral",
+            "DejaVu Serif",
         ],
-        colWidths=[0.15, 0.27, 0.28, 0.15, 0.15],
-        cellLoc="center",
-        loc="center",
-    )
+        "mathtext.fontset": "stix",
+        "font.size": 12,
+        "figure.facecolor": "white",
+        "savefig.facecolor": "white",
+        "text.color": "black",
+    }
 
-    tabla.auto_set_font_size(False)
-    tabla.set_fontsize(11)
-    tabla.scale(1, 2.1)
+    with plt.rc_context(estilo):
 
-    for (fila, columna), celda in tabla.get_celld().items():
+        n_filas = len(filas)
 
-        celda.set_edgecolor("#dddddd")
+        fig, ax = plt.subplots(
+            figsize=(8, 0.9 + 0.30 * n_filas)
+        )
 
-        if fila == 0:
-            celda.set_facecolor("#24476b")
-            celda.set_text_props(color="white", weight="bold")
-            celda.set_height(celda.get_height() * 1.35)
+        fig.subplots_adjust(
+            left=0.01,
+            right=0.99,
+            top=0.99,
+            bottom=0.01,
+        )
 
-        else:
-            celda.set_facecolor(
-                "#edf3f8" if fila % 2 == 0 else "white"
+        ax.set_axis_off()
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+
+        # ====================================================
+        # GEOMETRÍA DE LAS COLUMNAS
+        # ====================================================
+
+        x0 = 0.015
+        x1 = 0.985
+
+        proporciones = np.array([
+            0.15,
+            0.26,
+            0.26,
+            0.17,
+            0.16,
+        ])
+
+        proporciones /= proporciones.sum()
+
+        bordes = np.concatenate((
+            [x0],
+            x0 + (x1 - x0) * np.cumsum(proporciones),
+        ))
+
+        centros = (
+            bordes[:-1] + bordes[1:]
+        ) / 2
+
+        # ====================================================
+        # GEOMETRÍA VERTICAL
+        # ====================================================
+
+        y_titulo = 0.94
+        y_top = 0.85
+        y_header = 0.75
+        y_linea_header = 0.64
+        y_bottom = 0.025
+
+        espacio_datos = (
+            y_linea_header - y_bottom
+        ) / n_filas
+
+        # ====================================================
+        # TÍTULO
+        # ====================================================
+
+        ax.text(
+            0.5,
+            y_titulo,
+            "Comparación estadística a altas temperaturas",
+            ha="center",
+            va="center",
+            fontsize=16,
+            fontstyle="italic",
+        )
+
+        # ====================================================
+        # LÍNEAS HORIZONTALES
+        # ====================================================
+
+        ax.hlines(
+            y_top,
+            x0,
+            x1,
+            colors="black",
+            linewidth=1.6,
+        )
+
+        ax.hlines(
+            y_linea_header,
+            x0,
+            x1,
+            colors="black",
+            linewidth=0.9,
+        )
+
+        ax.hlines(
+            y_bottom,
+            x0,
+            x1,
+            colors="black",
+            linewidth=1.6,
+        )
+
+        # ====================================================
+        # CABECERAS
+        # ====================================================
+
+        cabeceras = [
+            r"$k_BT$",
+            r"$|\Delta\mu|$",
+            r"$|\Delta\sigma^2|$",
+            r"$D_{\mathrm{KS}}$",
+            r"$p$",
+        ]
+
+        unidades = [
+            "",
+            "(MCSS)",
+            "(MCSS²)",
+            "",
+            "",
+        ]
+
+        for i, (texto, unidad) in enumerate(
+            zip(cabeceras, unidades)
+        ):
+
+            if unidad:
+
+                ax.text(
+                    centros[i],
+                    y_header + 0.035,
+                    texto,
+                    ha="center",
+                    va="center",
+                    fontsize=15,
+                )
+
+                ax.text(
+                    centros[i],
+                    y_header - 0.045,
+                    unidad,
+                    ha="center",
+                    va="center",
+                    fontsize=11,
+                )
+
+            else:
+
+                ax.text(
+                    centros[i],
+                    y_header,
+                    texto,
+                    ha="center",
+                    va="center",
+                    fontsize=15,
+                )
+
+        # ====================================================
+        # FILAS DE DATOS
+        # ====================================================
+
+        for i, fila in enumerate(filas):
+
+            y = (
+                y_linea_header
+                - (i + 0.5) * espacio_datos
             )
 
-    ax.set_title(
-        "Comparación de tiempos de primera llegada a M=0\n"
-        f"N={N}, J={J:g}, H={H:g}",
-        fontsize=15,
-        pad=20,
-    )
+            for j, valor in enumerate(fila):
 
-    fig.text(
-        0.5,
-        0.04,
-        "Diferencias: n-fold Way − Glauber. "
-        "Varianzas muestrales (ddof=1).\n"
-        f"p por {NUM_PERMUTACIONES} permutaciones, "
-        "sin corrección múltiple.",
-        ha="center",
-        fontsize=10,
-    )
+                ax.text(
+                    centros[j],
+                    y,
+                    valor,
+                    ha="center",
+                    va="center",
+                    fontsize=14,
+                )
 
-    fig.subplots_adjust(
-        left=0.02,
-        right=0.98,
-        top=0.78,
-        bottom=0.18,
-    )
+        # ====================================================
+        # GUARDAR IMAGEN
+        # ====================================================
 
-    salida = CARPETA_PLOTS / (
-        f"tabla_estadisticos_N={N}_J={J:.6f}_H={H:.6f}.png"
-    )
+        salida = CARPETA_PLOTS / (
+            f"tabla_estadisticos_altas_temperaturas_"
+            f"N={N}_J={J:.6f}_H={H:.6f}_Word.png"
+        )
 
-    fig.savefig(salida, dpi=300, bbox_inches="tight")
+        fig.savefig(
+            salida,
+            dpi=600,
+            bbox_inches="tight",
+            pad_inches=0.025,
+            facecolor="white",
+        )
 
-    if MOSTRAR_GRAFICA:
-        plt.show()
+        if MOSTRAR_GRAFICA:
+            plt.show()
 
-    plt.close(fig)
+        plt.close(fig)
 
     print(f"\nTabla guardada en: {salida}")
 
 
 # ============================================================
-# MAIN
+# PROGRAMA PRINCIPAL
 # ============================================================
 
 def main():
 
     if NUM_PERMUTACIONES < 1:
-        raise ValueError("NUM_PERMUTACIONES debe ser positivo.")
 
-    CARPETA_PLOTS.mkdir(parents=True, exist_ok=True)
+        raise ValueError(
+            "NUM_PERMUTACIONES debe ser positivo."
+        )
+
+    CARPETA_PLOTS.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
     resultados = []
 
@@ -355,48 +550,111 @@ def main():
         len(TEMPERATURAS)
     )
 
-    for temperatura, semilla in zip(TEMPERATURAS, semillas):
+    for temperatura, semilla in zip(
+        TEMPERATURAS,
+        semillas,
+    ):
 
         try:
-            archivo_g = buscar_archivo_glauber(temperatura)
 
-            archivo_nf = CARPETA_DATOS / (
-                "N-FW_" + archivo_g.name
+            archivo_mc = buscar_archivo_mc(
+                temperatura
             )
 
-            tiempos_g = leer_tiempos(archivo_g)
-            tiempos_nf = leer_tiempos(archivo_nf)
+            archivo_nf = CARPETA_DATOS / (
+                "N-FW_" + archivo_mc.name
+            )
+
+            tiempos_mc = leer_tiempos(
+                archivo_mc
+            )
+
+            tiempos_nf = leer_tiempos(
+                archivo_nf
+            )
 
         except (ValueError, OSError) as error:
+
             print(f"AVISO: {error}")
             continue
 
-        kBT = obtener_temperatura(archivo_g)
+        kBT = obtener_temperatura(
+            archivo_mc
+        )
 
-        print(f"Procesando kBT={kBT:.6f}...", flush=True)
+        print(
+            f"\nProcesando kBT={kBT:g}...",
+            flush=True,
+        )
 
-        rng = np.random.default_rng(semilla)
+        rng = np.random.default_rng(
+            semilla
+        )
 
-        D, p = calcular_D_p(tiempos_g, tiempos_nf, rng)
+        # ----------------------------------------------------
+        # ESTADÍSTICO KS Y P-VALOR
+        # ----------------------------------------------------
+
+        D, p = calcular_D_p(
+            tiempos_mc,
+            tiempos_nf,
+            rng,
+        )
+
+        # ----------------------------------------------------
+        # DIFERENCIA ABSOLUTA DE MEDIAS
+        # ----------------------------------------------------
+
+        delta_media = abs(
+            np.mean(tiempos_nf)
+            - np.mean(tiempos_mc)
+        )
+
+        # ----------------------------------------------------
+        # DIFERENCIA ABSOLUTA DE VARIANZAS
+        # ----------------------------------------------------
+
+        delta_varianza = abs(
+            np.var(tiempos_nf, ddof=1)
+            - np.var(tiempos_mc, ddof=1)
+        )
 
         resultados.append({
             "kBT": kBT,
-            "delta_media": (
-                np.mean(tiempos_nf) - np.mean(tiempos_g)
-            ),
-            "delta_varianza": (
-                np.var(tiempos_nf, ddof=1)
-                - np.var(tiempos_g, ddof=1)
-            ),
+            "delta_media": delta_media,
+            "delta_varianza": delta_varianza,
             "D": D,
             "p": p,
         })
 
+        print(
+            f"  Diferencia de medias: "
+            f"{delta_media:.6f} MCSS"
+        )
+
+        print(
+            f"  Diferencia de varianzas: "
+            f"{delta_varianza:.6f} MCSS²"
+        )
+
+        print(f"  D_KS = {D:.5f}")
+        print(f"  p = {p:.4f}")
+
+    # --------------------------------------------------------
+    # GENERAR TABLA FINAL
+    # --------------------------------------------------------
+
     if resultados:
+
         mostrar_tabla(resultados)
+
     else:
-        print("No se pudo analizar ninguna pareja de archivos.")
+
+        print(
+            "No se pudo analizar ninguna pareja de archivos."
+        )
 
 
 if __name__ == "__main__":
+
     main()
