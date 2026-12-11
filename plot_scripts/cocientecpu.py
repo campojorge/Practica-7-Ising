@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -12,10 +13,7 @@ import matplotlib.pyplot as plt
 BASE = Path(__file__).resolve().parent
 
 DATA_DIR = (BASE / "../data_results").resolve()
-
-OUTPUT_DIR = (
-    BASE / "../plot_results/comparison_methods"
-).resolve()
+OUTPUT_DIR = (BASE / "../plot_results").resolve()
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -28,7 +26,6 @@ N_VALUE = 64
 J_VALUE = 1.0
 H_VALUE = -0.3
 
-LOG_ITERATIONS = True
 LOG_CPU = True
 
 
@@ -86,7 +83,7 @@ for file in files:
     H = float(match.group(4))
     kBT = float(match.group(5))
 
-    # Filtrar parámetros
+    # Filtrar parámetros físicos
     if not np.isclose(N, N_VALUE):
         continue
 
@@ -96,11 +93,11 @@ for file in files:
     if not np.isclose(H, H_VALUE):
         continue
 
-    # Identificar método
+    # Identificar el método
     if prefix.startswith("N-FW"):
         method = "n-fold Way"
     else:
-        method = "Glauber"
+        method = "MonteCarlo Clásico"
 
     print(f"Leyendo: {file.name}")
 
@@ -130,7 +127,7 @@ for file in files:
             "MCSS"
         ]
 
-        # Eliminar posibles cabeceras
+        # Eliminar posibles cabeceras y datos no válidos
         df = df.apply(pd.to_numeric, errors="coerce")
         df = df.replace([np.inf, -np.inf], np.nan)
         df = df.dropna()
@@ -142,7 +139,9 @@ for file in files:
         df["kBT"] = kBT
         df["method"] = method
 
-        results.append(df)
+        results.append(
+            df[["method", "kBT", "t_CPU"]]
+        )
 
         print(
             f"  Método: {method} | "
@@ -156,15 +155,10 @@ for file in files:
 
 
 # ============================================================
-# COMPROBACIÓN
+# COMPROBACIÓN DE LOS DATOS
 # ============================================================
 
 if not results:
-
-    print("\nArchivos CSV encontrados:\n")
-
-    for file in files:
-        print(file.relative_to(DATA_DIR))
 
     raise RuntimeError(
         "No se encontraron archivos de simulación compatibles."
@@ -172,65 +166,51 @@ if not results:
 
 
 # ============================================================
-# CÁLCULO DE LOS VALORES MEDIOS
+# CÁLCULO DE LOS TIEMPOS MEDIOS DE CPU
 # ============================================================
 
 data = pd.concat(results, ignore_index=True)
 
 summary = (
     data.groupby(["method", "kBT"])
-    .agg(
-        mean_iterations=("iterations", "mean"),
-        mean_CPU=("t_CPU", "mean"),
-        std_iterations=("iterations", "std"),
-        std_CPU=("t_CPU", "std"),
-        n_simulations=("simulation", "count")
-    )
+    .agg(mean_CPU=("t_CPU", "mean"))
     .reset_index()
     .sort_values("kBT")
 )
-
-summary.to_csv(
-    OUTPUT_DIR / "comparison_summary.csv",
-    index=False
-)
-
-print("\nRESUMEN DE LOS RESULTADOS:\n")
-print(summary.to_string(index=False))
 
 
 # ============================================================
 # SEPARACIÓN DE LOS MÉTODOS
 # ============================================================
 
-glauber = summary[
-    summary["method"] == "Glauber"
+mc_clasico = summary[
+    summary["method"] == "MonteCarlo Clásico"
 ].sort_values("kBT")
 
 nfold = summary[
     summary["method"] == "n-fold Way"
 ].sort_values("kBT")
 
-print("\nTemperaturas disponibles:")
-print("Glauber:", glauber["kBT"].tolist())
-print("n-fold Way:", nfold["kBT"].tolist())
-
-if glauber.empty:
-    raise RuntimeError("No se encontraron datos de Glauber.")
+if mc_clasico.empty:
+    raise RuntimeError(
+        "No se encontraron datos de MonteCarlo Clásico."
+    )
 
 if nfold.empty:
-    raise RuntimeError("No se encontraron datos de n-fold Way.")
+    raise RuntimeError(
+        "No se encontraron datos de n-fold Way."
+    )
 
 
 # ============================================================
-# UNIR LOS RESULTADOS PARA TEMPERATURAS COMUNES
+# EMPAREJAR TEMPERATURAS COMUNES
 # ============================================================
 
 comparison = pd.merge(
-    glauber,
+    mc_clasico,
     nfold,
     on="kBT",
-    suffixes=("_Glauber", "_Nfold")
+    suffixes=("_MC", "_Nfold")
 ).sort_values("kBT")
 
 if comparison.empty:
@@ -239,55 +219,39 @@ if comparison.empty:
         "No existen temperaturas comunes entre ambos métodos."
     )
 
-print("\nTemperaturas comunes:")
-print(comparison["kBT"].tolist())
-
 
 # ============================================================
-# CÁLCULO DE LOS FACTORES DE ACELERACIÓN
+# CÁLCULO DEL FACTOR DE ACELERACIÓN COMPUTACIONAL
 # ============================================================
 
 comparison["speedup_CPU"] = (
-    comparison["mean_CPU_Glauber"]
+    comparison["mean_CPU_MC"]
     / comparison["mean_CPU_Nfold"].replace(0, np.nan)
 )
 
-comparison["speedup_iterations"] = (
-    comparison["mean_iterations_Glauber"]
-    / comparison["mean_iterations_Nfold"].replace(0, np.nan)
+# Eliminar cocientes no válidos
+comparison["speedup_CPU"] = (
+    comparison["speedup_CPU"]
+    .replace([np.inf, -np.inf], np.nan)
 )
 
-# Eliminar cocientes no válidos
-for column in ["speedup_CPU", "speedup_iterations"]:
+comparison = comparison[
+    comparison["speedup_CPU"] > 0
+].copy()
 
-    comparison[column] = comparison[column].replace(
-        [np.inf, -np.inf], np.nan
+if comparison.empty:
+
+    raise RuntimeError(
+        "No existen cocientes de CPU válidos."
     )
 
-    comparison.loc[
-        comparison[column] <= 0, column
-    ] = np.nan
-
-
-# ============================================================
-# GUARDAR RESULTADOS
-# ============================================================
-
-comparison.to_csv(
-    OUTPUT_DIR / "speedup_comparison.csv",
-    index=False
-)
-
-print("\nFACTORES DE ACELERACIÓN:\n")
+print("\nFACTORES DE ACELERACIÓN COMPUTACIONAL:\n")
 
 print(
     comparison[
         [
             "kBT",
-            "mean_iterations_Glauber",
-            "mean_iterations_Nfold",
-            "speedup_iterations",
-            "mean_CPU_Glauber",
+            "mean_CPU_MC",
             "mean_CPU_Nfold",
             "speedup_CPU"
         ]
@@ -296,66 +260,7 @@ print(
 
 
 # ============================================================
-# GRÁFICA 1: FACTOR DE REDUCCIÓN DE ITERACIONES
-# ============================================================
-
-fig, ax = plt.subplots()
-
-ax.scatter(
-    comparison["kBT"],
-    comparison["speedup_iterations"],
-    color="tab:blue",
-    marker="o",
-    s=85,
-    zorder=3,
-    label="Glauber / n-fold Way"
-)
-
-# Línea de igualdad entre métodos
-ax.axhline(
-    y=1,
-    color="black",
-    linestyle="--",
-    linewidth=1.5,
-    label="Igual número de iteraciones"
-)
-
-ax.set_xlabel(r"$k_BT$")
-
-ax.set_ylabel(
-    r"$\frac{\langle N_{\mathrm{iter}}^{G}\rangle}"
-    r"{\langle N_{\mathrm{iter}}^{nFW}\rangle}$",
-    fontsize=23
-)
-
-ax.set_title(
-    "Factor de reducción de iteraciones\n"
-    rf"$N={N_VALUE},\ J={J_VALUE},\ H={H_VALUE}$",
-    pad=10
-)
-
-if LOG_ITERATIONS:
-    ax.set_yscale("log")
-
-ax.grid(
-    True,
-    which="both",
-    alpha=0.25
-)
-
-ax.legend()
-
-fig.tight_layout()
-
-fig.savefig(
-    OUTPUT_DIR / "speedup_iterations.png",
-    dpi=300,
-    bbox_inches="tight"
-)
-
-
-# ============================================================
-# GRÁFICA 2: FACTOR DE ACELERACIÓN COMPUTACIONAL
+# GRÁFICA: FACTOR DE ACELERACIÓN COMPUTACIONAL
 # ============================================================
 
 fig, ax = plt.subplots()
@@ -367,7 +272,7 @@ ax.scatter(
     marker="o",
     s=85,
     zorder=3,
-    label="Glauber / n-fold Way"
+    label="MonteCarlo Clásico / n-fold Way"
 )
 
 # Línea de igualdad entre métodos
@@ -379,10 +284,10 @@ ax.axhline(
     label="Igual rendimiento"
 )
 
-ax.set_xlabel(r"$k_BT$")
+ax.set_xlabel(r"Temperatura ($k_BT$)")
 
 ax.set_ylabel(
-    r"$\frac{\langle t_{\mathrm{CPU}}^{G}\rangle}"
+    r"$\frac{\langle t_{\mathrm{CPU}}^{MC}\rangle}"
     r"{\langle t_{\mathrm{CPU}}^{nFW}\rangle}$",
     fontsize=23
 )
@@ -406,15 +311,19 @@ ax.legend()
 
 fig.tight_layout()
 
+
+# ============================================================
+# GUARDAR IMAGEN
+# ============================================================
+
+ruta_imagen = OUTPUT_DIR / "speedup_CPU.png"
+
 fig.savefig(
-    OUTPUT_DIR / "speedup_CPU.png",
+    ruta_imagen,
     dpi=300,
     bbox_inches="tight"
 )
 
+print(f"\nImagen guardada en: {ruta_imagen}")
 
-# ============================================================
-# MOSTRAR RESULTADOS
-# ============================================================
-
-print(f"\nGráficas guardadas en: {OUTPUT_DIR}")
+plt.close(fig)

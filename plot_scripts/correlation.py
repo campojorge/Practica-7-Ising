@@ -13,13 +13,16 @@ BASE = Path(__file__).resolve().parent
 CARPETA_DATOS = BASE / "../data_results"
 CARPETA_PLOTS = BASE / "../plot_results"
 
+TEMPERATURA = 50.0
+TOLERANCIA_T = 1e-6
+
 # None para espacios/tabulaciones; "," para comas.
 DELIMITADOR = None
 
-# Usa 1 si la cabecera no empieza por #.
 SALTAR_FILAS = 0
 
 MOSTRAR_GRAFICAS = False
+MOSTRAR_TEORIA = True
 
 
 # ============================================================
@@ -58,6 +61,7 @@ def parametros(nombre):
 def leer_correlacion(archivo):
 
     # Columnas: simulación, tiempo MCSS, correlación Q.
+
     datos = np.loadtxt(
         archivo,
         comments="#",
@@ -101,6 +105,7 @@ def leer_correlacion(archivo):
             )
 
         if tiempos is None:
+
             tiempos = t.copy()
 
         elif (
@@ -109,6 +114,7 @@ def leer_correlacion(archivo):
                 t, tiempos, rtol=0, atol=1e-9
             )
         ):
+
             raise ValueError(
                 f"La simulación {sim:g} tiene tiempos "
                 "distintos a los de la primera"
@@ -116,12 +122,14 @@ def leer_correlacion(archivo):
 
         curvas.append(q)
 
-    # Filas: simulaciones. Columnas: tiempos de medida.
+    # Filas: simulaciones.
+    # Columnas: tiempos de medida.
+
     curvas = np.asarray(curvas)
 
     n = len(curvas)
 
-    # Media entre simulaciones para cada tiempo.
+    # Media entre simulaciones.
     media = curvas.mean(axis=0)
 
     # Error estándar de la media.
@@ -140,56 +148,58 @@ def leer_correlacion(archivo):
 
 
 # ============================================================
-# DIBUJAR UN MÉTODO EN SU PANEL
+# DIBUJAR CADA MÉTODO
 # ============================================================
 
 def dibujar(ax, archivo, metodo, p):
 
-    ax.set_title(metodo)
-    ax.set_xlabel("Tiempo (MCSS)")
-    ax.grid(alpha=0.25)
-
     if not archivo.is_file():
-
-        ax.text(
-            0.5, 0.5,
-            "Fichero no encontrado",
-            ha="center",
-            transform=ax.transAxes
-        )
 
         print(f"Falta: {archivo.name}")
         return False
 
     try:
+
         t, media, error, n = leer_correlacion(archivo)
 
     except (ValueError, OSError) as exc:
 
-        ax.text(
-            0.5, 0.5,
-            "No se pudieron leer los datos\nConsulta la terminal",
-            ha="center",
-            transform=ax.transAxes
-        )
-
         print(f"ERROR en {archivo.name}: {exc}")
         return False
 
-    color = (
-        "tab:blue"
-        if metodo == "Glauber"
-        else "tab:orange"
-    )
+    # Configuración de cada método.
+
+    if metodo == "MonteCarlo Clásico":
+
+        color = "tab:blue"
+        marcador = "o"
+
+    else:
+
+        color = "tab:orange"
+        marcador = "s"
+
+    # --------------------------------------------------------
+    # CURVA DE SIMULACIÓN
+    # --------------------------------------------------------
 
     ax.plot(
         t,
         media,
-        "o-",
-        markersize=3,
+        linestyle="-",
+        marker=marcador,
+        markersize=4,
+        linewidth=1.6,
+        markerfacecolor="none"
+        if metodo == "n-fold Way" else color,
         color=color,
-        label=f"Simulación: {n} realizaciones"
+        label=f"{metodo} ({n} Simulaciones)",
+        zorder=3
     )
+
+    # --------------------------------------------------------
+    # ERROR ESTÁNDAR
+    # --------------------------------------------------------
 
     if error is not None:
 
@@ -198,23 +208,33 @@ def dibujar(ax, archivo, metodo, p):
             media - error,
             media + error,
             color=color,
-            alpha=0.2,
-            label="Media ± error estándar"
+            alpha=0.15,
+            zorder=1
         )
 
-    # Teoría únicamente para J=H=0 y temperatura positiva.
-    if p["J"] == 0 and p["H"] == 0 and p["kBT"] > 0:
+    # --------------------------------------------------------
+    # CURVAS TEÓRICAS
+    # --------------------------------------------------------
+
+    if (
+        MOSTRAR_TEORIA
+        and p["J"] == 0
+        and p["H"] == 0
+        and p["kBT"] > 0
+    ):
 
         if metodo == "n-fold Way":
 
-            # Teoría para el reloj continuo.
             tt = np.linspace(0, t.max(), 600)
 
             ax.plot(
                 tt,
                 np.exp(-tt),
-                "k--",
-                label=r"Teórica: $e^{-t}$"
+                linestyle="--",
+                linewidth=2,
+                color=color,
+                label=r"Teórica n-fold Way: $e^{-t}$",
+                zorder=4
             )
 
         else:
@@ -222,7 +242,7 @@ def dibujar(ax, archivo, metodo, p):
             # Número de intentos completados hasta t.
             pasos = p["N"] * t
 
-            # Evitar errores numéricos cerca de los enteros.
+            # Evitar errores numéricos cerca de enteros.
             pasos = np.where(
                 np.isclose(
                     pasos,
@@ -241,20 +261,15 @@ def dibujar(ax, archivo, metodo, p):
             ax.plot(
                 t,
                 teorica,
-                "k--",
-                label=r"Teórica: $(1-1/N)^{\lfloor Nt\rfloor}$"
+                linestyle="--",
+                linewidth=2,
+                color=color,
+                label=(
+                    r"Teórica MonteCarlo Clásico: "
+                    r"$(1-1/N)^{\lfloor Nt\rfloor}$"
+                ),
+                zorder=4
             )
-
-    if len(t) == 1:
-
-        ax.text(
-            0.5, 0.5,
-            "Solo hay un tiempo de medida",
-            ha="center",
-            transform=ax.transAxes
-        )
-
-    ax.legend(fontsize=9)
 
     return True
 
@@ -267,14 +282,16 @@ def main():
 
     grupos = {}
 
-    # Nombres esperados:
-    # correlacion_N=..._J=..._H=..._kBT=....csv
-    # correlacion_N-FW_N=..._J=..._H=..._kBT=....csv
-
-    for metodo, prefijo in (
-        ("Glauber", "correlacion_"),
+    METODOS = (
+        ("MonteCarlo Clásico", "correlacion_"),
         ("n-fold Way", "correlacion_N-FW_")
-    ):
+    )
+
+    # --------------------------------------------------------
+    # BUSCAR ÚNICAMENTE LOS ARCHIVOS CON kBT = 50
+    # --------------------------------------------------------
+
+    for metodo, prefijo in METODOS:
 
         archivos = sorted(
             CARPETA_DATOS.glob(prefijo + "N=*.csv")
@@ -282,43 +299,57 @@ def main():
 
         for archivo in archivos:
 
-            # Parte del nombre que contiene los parámetros.
             nombre = archivo.stem[len(prefijo):]
+
+            try:
+
+                p = parametros(nombre)
+
+            except ValueError as exc:
+
+                print(f"ERROR en {nombre}: {exc}")
+                continue
+
+            # Filtrar por temperatura.
+
+            if not np.isclose(
+                p["kBT"],
+                TEMPERATURA,
+                rtol=0,
+                atol=TOLERANCIA_T
+            ):
+                continue
 
             grupos.setdefault(nombre, {})[metodo] = archivo
 
     if not grupos:
+
         raise FileNotFoundError(
-            "No hay ficheros de correlación en "
+            f"No hay ficheros de correlación para "
+            f"kBT = {TEMPERATURA:g} en "
             f"{CARPETA_DATOS.resolve()}"
         )
 
     CARPETA_PLOTS.mkdir(parents=True, exist_ok=True)
 
+    # --------------------------------------------------------
+    # GENERAR LAS GRÁFICAS
+    # --------------------------------------------------------
+
     for nombre, archivos in sorted(grupos.items()):
 
-        try:
-            p = parametros(nombre)
+        p = parametros(nombre)
 
-        except ValueError as exc:
-            print(f"ERROR en {nombre}: {exc}")
-            continue
+        # Una única gráfica para ambos métodos.
 
-        fig, axes = plt.subplots(
-            1, 2,
-            figsize=(13, 5),
-            sharex=True,
-            sharey=True,
+        fig, ax = plt.subplots(
+            figsize=(10, 6),
             constrained_layout=True
         )
 
         validos = []
 
-        for ax, metodo, prefijo in zip(
-            axes,
-            ("Glauber", "n-fold Way"),
-            ("correlacion_", "correlacion_N-FW_")
-        ):
+        for metodo, prefijo in METODOS:
 
             archivo = archivos.get(
                 metodo,
@@ -329,28 +360,62 @@ def main():
                 dibujar(ax, archivo, metodo, p)
             )
 
-        axes[0].set_ylabel(
-            r"$C(t)=\langle N^{-1}\sum_i"
-            r"\sigma_i(0)\sigma_i(t)\rangle$"
+        # ----------------------------------------------------
+        # FORMATO DE LA GRÁFICA
+        # ----------------------------------------------------
+
+        ax.set_xlabel(
+            "Tiempo (MCSS)",
+            fontsize=14
         )
 
-        titulo = ", ".join(
-            f"{clave}={p[clave]:g}"
-            for clave in ("N", "J", "H", "kBT")
+        ax.set_ylabel(
+            r"$C(t)=\left\langle\frac{1}{N}"
+            r"\sum_i\sigma_i(0)\sigma_i(t)\right\rangle$",
+            fontsize=14
         )
 
-        fig.suptitle(
-            f"Correlación de espines\n{titulo}"
+        ax.tick_params(
+            axis="both",
+            labelsize=12
+        )
+
+        ax.grid(
+            True,
+            linestyle="--",
+            alpha=0.35
+        )
+
+        ax.set_xlim(left=0)
+
+        ax.set_title(
+            "Correlación temporal de espines\n"
+            rf"$N={p['N']:g},\quad "
+            rf"J={p['J']:g},\quad "
+            rf"H={p['H']:g},\quad "
+            rf"k_BT={p['kBT']:g}$",
+            fontsize=16,
+            pad=12
         )
 
         if any(validos):
+
+            ax.legend(
+                fontsize=11,
+                loc="upper right",
+                framealpha=0.95
+            )
 
             salida = (
                 CARPETA_PLOTS
                 / f"comparacion_correlacion_{nombre}.png"
             )
 
-            fig.savefig(salida, dpi=300)
+            fig.savefig(
+                salida,
+                dpi=300,
+                bbox_inches="tight"
+            )
 
             print(f"Guardado: {salida}")
 
