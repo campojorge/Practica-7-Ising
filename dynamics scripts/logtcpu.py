@@ -13,10 +13,8 @@ def main():
     nfe = np.array([r["cpu_NF_sem"] for r in data])
 
     fig, ax = plt.subplots(figsize=(9, 6))
-    ax.errorbar(x, g, yerr=ge, marker="o", capsize=4,
-                linewidth=2, label="Glauber")
-    ax.errorbar(x, nf, yerr=nfe, marker="s", capsize=4,
-                linewidth=2, label="N-Fold Way")
+    ax.errorbar(x, g, yerr=ge, fmt='o', label="Glauber")
+    ax.errorbar(x, nf, yerr=nfe, fmt='s', label="N-Fold Way")
     ax.set_xlabel(r"$T/T_c$", fontsize=13)
     ax.set_yscale("log")
     ax.set_ylabel("Tiempo medio de CPU (unidades del CSV)", fontsize=13)
